@@ -34,7 +34,7 @@ export function LoginPage() {
           {/* Logo */}
           <div className="text-center mb-8">
             <h1 className="text-3xl font-bold text-sky-700">{APP_NAME}</h1>
-            <p className="mt-2 text-sm text-slate-600">Inicia sesión en tu cuenta</p>
+            <p className="mt-2 text-sm text-slate-600">Inicia sesión con tu cuenta</p>
           </div>
 
           {/* Form */}
