@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { User } from '../interfaces';
 import { authService } from '../services';
+import { AUTH_UNAUTHORIZED_EVENT } from '../supabase';
 
 interface AuthContextType {
   profile: User | null;
@@ -10,7 +11,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, name: string, phone: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  refreshProfile: () => void;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -25,11 +26,36 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const isAdmin = profile?.role === 'admin';
 
-  // Inicializar - cargar usuario de localStorage
+  // Inicializar - validar la sesión con el servidor (no confiar en localStorage)
   useEffect(() => {
-    const currentUser = authService.getCurrentUser();
-    setProfile(currentUser);
-    setIsLoading(false);
+    let active = true;
+
+    const loadProfile = async () => {
+      if (!authService.getToken()) {
+        if (active) setIsLoading(false);
+        return;
+      }
+      const user = await authService.getCurrentProfile();
+      if (active) {
+        setProfile(user);
+        setIsLoading(false);
+      }
+    };
+
+    loadProfile();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Si la API responde 401, la sesión ya se limpió: cerrar sesión en la UI
+  // para que las rutas protegidas redirijan al login.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setProfile(null);
+    };
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -53,9 +79,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setProfile(null);
   };
 
-  const refreshProfile = () => {
-    const currentUser = authService.getCurrentUser();
-    setProfile(currentUser);
+  const refreshProfile = async () => {
+    const user = await authService.getCurrentProfile();
+    setProfile(user);
   };
 
   const value: AuthContextType = {

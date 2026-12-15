@@ -6,6 +6,38 @@ type QueryResult = { data: any; error: ApiError; count: number | null };
 
 const apiError = (message: string, code?: string): Error & { code?: string } => Object.assign(new Error(message), { code });
 
+export const TOKEN_KEY = 'auth_token';
+export const USER_KEY = 'current_user';
+export const AUTH_UNAUTHORIZED_EVENT = 'auth:unauthorized';
+
+// El token identifica la sesión. El usuario guardado es solo una copia para
+// mostrar; el rol y los permisos siempre se validan en el servidor.
+export const authStorage = {
+  getToken: (): string | null => {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  setSession: (token: string, user: unknown) => {
+    try {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } catch {
+      // Almacenamiento no disponible
+    }
+  },
+  clear: () => {
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    } catch {
+      // Almacenamiento no disponible
+    }
+  },
+};
+
 class QueryBuilder {
   private action = 'select';
   private filters: Filter[] = [];
@@ -41,8 +73,18 @@ class QueryBuilder {
   single() { this.singleRow = true; return this; }
   async execute(): Promise<QueryResult> {
     try {
-      const response = await fetch(`/api/data/${this.table}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: this.action, data: this.payload, filters: this.filters, orFilters: this.orFilters, select: this.selection, order: this.ordering, limit: this.max, countOnly: this.wantsCount }) });
-      const body = await response.json();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const token = authStorage.getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const response = await fetch(`/api/data/${this.table}`, { method: 'POST', headers, body: JSON.stringify({ action: this.action, data: this.payload, filters: this.filters, orFilters: this.orFilters, select: this.selection, order: this.ordering, limit: this.max, countOnly: this.wantsCount }) });
+
+      if (response.status === 401) {
+        authStorage.clear();
+        window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
+      }
+
+      const body = await response.json().catch(() => ({}));
       if (!response.ok) return { data: null, error: apiError(body.error || 'Error de API', body.code), count: null };
       const rows = body.data || [];
       if (this.singleRow) {
