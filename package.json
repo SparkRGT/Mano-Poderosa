@@ -1,6 +1,9 @@
 {
   "name": "mano-poderosa",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:backend": "npm --prefix backend run dev",

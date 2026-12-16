@@ -66,7 +66,7 @@ jobs:
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_998C7571B42E451A8DDFEF86C88559AF }}
 
       - name: Set startup command
-        run: az webapp config set --resource-group mano-poderosa_group --name mano-poderosa --startup-file "node backend/server.js"
+        run: az webapp config set --resource-group mano-poderosa_group --name mano-poderosa --linux-fx-version "NODE|22-lts" --startup-file "node backend/server.js"
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
