@@ -3,8 +3,8 @@
 import dotenv from 'dotenv';
 import pg from 'pg';
 import readline from 'node:readline';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../auth.js';
 
 const { Pool } = pg;
@@ -18,35 +18,24 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const originalWrite = rl._writeToOutput.bind(rl);
 let muted = false;
 rl._writeToOutput = (text) => {
-  if (!muted) {
-    originalWrite(text);
-  } else if (text.includes('\n') || text.includes('\r')) {
-    originalWrite('\n');
-  } else {
-    process.stdout.write('*');
-  }
+  if (!muted) originalWrite(text);
+  else if (/[\r\n]/.test(text)) originalWrite('\n');
+  else process.stdout.write('*');
 };
 
-const pendingLines = [];
-const lineWaiters = [];
-rl.on('line', (line) => {
-  if (lineWaiters.length) lineWaiters.shift()(line);
-  else pendingLines.push(line);
-});
+// Cola de líneas: permite pegar o canalizar las respuestas sin perder ninguna.
+const lines = [];
+const waiters = [];
+rl.on('line', (line) => (waiters.length ? waiters.shift()(line) : lines.push(line)));
 
-function nextLine() {
-  if (pendingLines.length) return Promise.resolve(pendingLines.shift());
-  return new Promise((resolve) => lineWaiters.push(resolve));
-}
-
-async function ask(question, { hidden = false } = {}) {
+async function ask(question, hidden = false) {
   process.stdout.write(question);
   muted = hidden;
-  const answer = await nextLine();
+  const answer = lines.length ? lines.shift() : await new Promise((resolve) => waiters.push(resolve));
   muted = false;
   return answer;
 }
@@ -58,14 +47,14 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   process.exit(1);
 }
 
-const password = await ask('Contraseña (no se muestra): ', { hidden: true });
+const password = await ask('Contraseña (no se muestra): ', true);
 if (password.length < 8 || password.length > 72) {
   console.error('La contraseña debe tener entre 8 y 72 caracteres. No se creó ningún usuario.');
   rl.close();
   process.exit(1);
 }
 
-const confirm = await ask('Repite la contraseña: ', { hidden: true });
+const confirm = await ask('Repite la contraseña: ', true);
 rl.close();
 if (confirm !== password) {
   console.error('Las contraseñas no coinciden. No se creó ningún usuario.');
@@ -75,22 +64,18 @@ if (confirm !== password) {
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 try {
-  const existing = await pool.query(
-    'SELECT "id" FROM public.users WHERE LOWER("email") = $1 LIMIT 1',
-    [email],
-  );
+  const existing = await pool.query('SELECT "id" FROM public.users WHERE LOWER("email") = $1 LIMIT 1', [email]);
   if (existing.rows[0]) {
     console.error('Ya existe un usuario con ese correo. No se modificó nada.');
     process.exitCode = 1;
   } else {
     const passwordHash = await hashPassword(password);
-    const { rows } = await pool.query(
+    await pool.query(
       `INSERT INTO public.users ("email", "password", "name", "phone", "role")
-       VALUES ($1, $2, $3, $4, 'admin')
-       RETURNING "id", "email", "role"`,
+       VALUES ($1, $2, $3, $4, 'admin')`,
       [email, passwordHash, 'Administrador', ''],
     );
-    console.log(`Administrador creado: ${rows[0].email} (id ${rows[0].id}, rol ${rows[0].role}).`);
+    console.log(`Administrador creado: ${email}`);
   }
 } catch (error) {
   console.error('No se pudo crear el administrador:', error.message);

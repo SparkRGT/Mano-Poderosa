@@ -13,7 +13,7 @@
 ### 1.1 Crear proyecto en Supabase
 1. Ve a [Supabase Dashboard](https://app.supabase.com)
 2. Crea un nuevo proyecto
-3. Guarda la **URL** y la **anon key**
+3. Guarda la cadena de conexión de PostgreSQL (la usarás como `DATABASE_URL`)
 
 ### 1.2 Ejecutar el esquema de base de datos
 1. Ve a **SQL Editor** en Supabase
@@ -78,7 +78,7 @@ git push origin main
 | **Region** | Oregon (US West) o el más cercano |
 | **Branch** | main |
 | **Build Command** | `npm install && npm run build` |
-| **Start Command** | `npm run start:prod` |
+| **Start Command** | `npm start` |
 
 5. En **Environment Variables**, añade:
    - `DATABASE_URL` = tu cadena de conexión de PostgreSQL
@@ -88,18 +88,7 @@ git push origin main
 
 6. Click en **Create Web Service**
 
-### Opción B: Static Site (Solo Frontend)
-
-1. **New +** → **Static Site**
-2. Conecta tu repositorio
-3. Configura:
-
-| Campo | Valor |
-|-------|-------|
-| **Build Command** | `npm install && npm run build` |
-| **Publish Directory** | `dist` |
-
-4. Añade las variables de entorno igual que arriba
+El frontend se sirve desde el mismo Web Service (`backend/server.js` sirve `frontend/dist`), así que no hace falta un Static Site aparte.
 
 ---
 
@@ -157,7 +146,9 @@ Respuesta esperada:
 
 El esquema no crea usuarios ni contraseñas fijas. Después de desplegar:
 
-1. Si la base ya tenía usuarios con contraseñas en texto plano, haz un respaldo y ejecuta la migración una sola vez desde `backend/` con `DATABASE_URL` definida:
+Desde tu máquina, en `backend/`, con `npm install` hecho y `DATABASE_URL` apuntando a la base de producción:
+
+1. Si la base ya tenía usuarios con contraseñas en texto plano, haz un respaldo y ejecuta la migración una sola vez:
    ```bash
    npm run migrate:passwords
    ```
@@ -174,7 +165,8 @@ Los clientes pueden registrarse desde la pantalla de registro de la app.
 
 ### Error: "Cannot find module express"
 ```bash
-npm install express
+cd backend
+npm install
 ```
 
 ### Error de CORS
@@ -194,13 +186,14 @@ Verifica que `CORS_ORIGIN` tenga tu dominio de Render (por ejemplo `https://tu-a
 ## 📁 Estructura del Proyecto
 
 ```
-├── dist/                 # Build de producción (generado)
 ├── frontend/             # Aplicación React/Vite
+│   ├── dist/             # Build de producción (generado)
+│   └── vite.config.ts    # Configuración de Vite
 ├── backend/              # API Express
-│   ├── database/         # Scripts SQL
+│   ├── auth.js           # Hash de contraseñas y tokens JWT
+│   ├── database/         # Esquema y scripts (create-admin, migrate-passwords)
 │   └── server.js         # Servidor Express
 ├── docker-compose.yml    # Servicios locales
-├── vite.config.ts        # Configuración de Vite
 └── .env                  # Variables de entorno (no commitear)
 ```
 

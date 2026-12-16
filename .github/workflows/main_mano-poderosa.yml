@@ -31,6 +31,8 @@ jobs:
           mkdir -p package/backend package/frontend
           cp package.json package/package.json
           cp backend/server.js package/backend/server.js
+          cp backend/auth.js package/backend/auth.js
+          cp -r backend/database package/backend/database
           cp backend/package.json package/backend/package.json
           cp backend/package-lock.json package/backend/package-lock.json
           cp -r backend/node_modules package/backend/node_modules
