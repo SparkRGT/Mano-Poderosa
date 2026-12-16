@@ -238,16 +238,11 @@ INSERT INTO public.settings (key, value, description) VALUES
     ('invoice_prefix', 'FAC-', 'Prefijo para números de factura');
 
 -- =============================================
--- USUARIOS DE PRUEBA
+-- USUARIOS
 -- =============================================
 
--- Admin
-INSERT INTO public.users (email, password, name, phone, role) VALUES
-    ('admin@tienda.com', 'admin123', 'Administrador', '0987654321', 'admin');
-
--- Cliente
-INSERT INTO public.users (email, password, name, phone, role) VALUES
-    ('cliente@tienda.com', 'cliente123', 'Cliente Prueba', '0912345678', 'customer');
+-- No se crean usuarios fijos. Para crear el primer administrador,
+-- ejecuta desde la carpeta backend: npm run create-admin
 
 -- =============================================
 -- DESACTIVAR RLS (para simplificar sin auth)
@@ -287,7 +282,3 @@ LEFT JOIN public.invoices i ON s.id = i.sale_id;
 -- =============================================
 -- FIN DEL ESQUEMA
 -- =============================================
-
--- CREDENCIALES:
--- Admin: admin@tienda.com / admin123
--- Cliente: cliente@tienda.com / cliente123

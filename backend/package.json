@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "migrate:passwords": "node database/migrate-passwords.js"
+    "migrate:passwords": "node database/migrate-passwords.js",
+    "create-admin": "node database/create-admin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

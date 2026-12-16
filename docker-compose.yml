@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mano_poderosa}
       POSTGRES_USER: ${POSTGRES_USER:-mano_poderosa}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambia_esta_clave}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/database/schema-simple.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -20,8 +20,9 @@ services:
       - "3000:3000"
     environment:
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mano_poderosa}:${POSTGRES_PASSWORD:-cambia_esta_clave}@db:5432/${POSTGRES_DB:-mano_poderosa}
-      CORS_ORIGIN: http://localhost:5173
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mano_poderosa}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db:5432/${POSTGRES_DB:-mano_poderosa}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env (minimo 32 caracteres)}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     depends_on:
       db:
         condition: service_healthy
