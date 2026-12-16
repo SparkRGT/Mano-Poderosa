@@ -1,8 +1,5 @@
-import { supabase } from '../supabase';
+import { supabase, authStorage, USER_KEY } from '../supabase';
 import type { User } from '../interfaces';
-
-// Almacenar usuario en localStorage
-const STORAGE_KEY = 'current_user';
 
 export interface SignUpData {
   email: string;
@@ -16,44 +13,34 @@ export interface SignInData {
   password: string;
 }
 
+interface AuthResponse {
+  token?: string;
+  user?: User;
+  error?: string;
+}
+
+async function postAuth(path: string, payload: unknown): Promise<{ body: AuthResponse; status: number; ok: boolean }> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body: AuthResponse = await response.json().catch(() => ({}));
+  return { body, status: response.status, ok: response.ok };
+}
+
 export const authService = {
   /**
-   * Registra un nuevo usuario (sin Supabase Auth)
+   * Registra un nuevo cliente contra la API (el servidor siempre asigna rol customer).
    */
   async signUp({ email, password, name, phone }: SignUpData): Promise<{ user: User | null; error: Error | null }> {
     try {
-      // Verificar si el email ya existe
-      const { data: existing } = await supabase
-        .from('users')
-        .select('id')
-        .eq('email', email)
-        .single();
-
-      if (existing) {
-        return { user: null, error: new Error('El email ya está registrado') };
+      const { body, ok } = await postAuth('/api/auth/register', { email, password, name, phone });
+      if (!ok || !body.token || !body.user) {
+        return { user: null, error: new Error(body.error || 'No se pudo crear la cuenta') };
       }
-
-      // Crear usuario en la tabla users
-      const { data, error } = await supabase
-        .from('users')
-        .insert({
-          email,
-          password, // En producción deberías hashear esto
-          name,
-          phone,
-          role: 'customer',
-        })
-        .select()
-        .single();
-
-      if (error) {
-        return { user: null, error };
-      }
-
-      // Guardar en localStorage
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-
-      return { user: data, error: null };
+      authStorage.setSession(body.token, body.user);
+      return { user: body.user, error: null };
     } catch (err) {
       console.error('SignUp error:', err);
       return { user: null, error: err as Error };
@@ -61,25 +48,32 @@ export const authService = {
   },
 
   /**
-   * Inicia sesión
+   * Crea un cliente desde el panel de administración sin reemplazar la sesión actual.
+   */
+  async createCustomer({ email, password, name, phone }: SignUpData): Promise<{ user: User | null; error: Error | null }> {
+    const { data, error } = await supabase
+      .from('users')
+      .insert({ email, password, name, phone, role: 'customer' })
+      .select()
+      .single();
+
+    if (error) {
+      return { user: null, error };
+    }
+    return { user: data, error: null };
+  },
+
+  /**
+   * Inicia sesión contra la API y guarda el token entregado por el servidor.
    */
   async signIn({ email, password }: SignInData): Promise<{ user: User | null; error: Error | null }> {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('email', email)
-        .eq('password', password)
-        .single();
-
-      if (error || !data) {
-        return { user: null, error: new Error('Credenciales incorrectas') };
+      const { body, ok } = await postAuth('/api/auth/login', { email, password });
+      if (!ok || !body.token || !body.user) {
+        return { user: null, error: new Error(body.error || 'Credenciales incorrectas') };
       }
-
-      // Guardar en localStorage
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-
-      return { user: data, error: null };
+      authStorage.setSession(body.token, body.user);
+      return { user: body.user, error: null };
     } catch (err) {
       console.error('SignIn error:', err);
       return { user: null, error: err as Error };
@@ -87,20 +81,27 @@ export const authService = {
   },
 
   /**
-   * Cierra sesión
+   * Cierra sesión en el navegador.
    */
   async signOut(): Promise<{ error: Error | null }> {
-    localStorage.removeItem(STORAGE_KEY);
+    authStorage.clear();
     return { error: null };
   },
 
   /**
-   * Obtiene el usuario actual desde localStorage
+   * Obtiene el token de sesión actual.
+   */
+  getToken(): string | null {
+    return authStorage.getToken();
+  },
+
+  /**
+   * Devuelve la copia local del usuario (solo para mostrar, no para permisos).
    */
   getCurrentUser(): User | null {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return null;
     try {
+      const stored = localStorage.getItem(USER_KEY);
+      if (!stored) return null;
       return JSON.parse(stored);
     } catch {
       return null;
@@ -108,9 +109,34 @@ export const authService = {
   },
 
   /**
-   * Obtiene el perfil del usuario actual
+   * Valida la sesión con el servidor y devuelve el usuario y rol reales.
    */
   async getCurrentProfile(): Promise<User | null> {
-    return this.getCurrentUser();
+    const token = authStorage.getToken();
+    if (!token) return null;
+    try {
+      const response = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 401) {
+        authStorage.clear();
+        return null;
+      }
+      if (!response.ok) return null;
+      const body = await response.json().catch(() => ({}));
+      const user: User | null = body.user || null;
+      if (!user) {
+        authStorage.clear();
+        return null;
+      }
+      try {
+        localStorage.setItem(USER_KEY, JSON.stringify(user));
+      } catch {
+        // Almacenamiento no disponible
+      }
+      return user;
+    } catch {
+      return null;
+    }
   },
 };

@@ -90,7 +90,10 @@ export function CustomersPage() {
           password: formData.password,
           role: 'customer',
         };
-        await authService.signUp(userData);
+        const { error: createError } = await authService.createCustomer(userData);
+        if (createError) {
+          throw createError;
+        }
       }
       await loadCustomers();
       handleCloseModal();

@@ -37,8 +37,10 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       const { error: signInError } = await signIn(email, password);
       
       if (signInError) {
-        if (signInError.message.includes('Invalid login')) {
+        if (signInError.message.includes('correo o contraseña incorrectos')) {
           setError('Email o contraseña incorrectos');
+        } else if (signInError.message.includes('Demasiados intentos')) {
+          setError(signInError.message);
         } else {
           setError('Error al iniciar sesión. Intenta de nuevo.');
         }

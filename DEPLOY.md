@@ -13,7 +13,7 @@
 ### 1.1 Crear proyecto en Supabase
 1. Ve a [Supabase Dashboard](https://app.supabase.com)
 2. Crea un nuevo proyecto
-3. Guarda la **URL** y la **anon key**
+3. Guarda la cadena de conexión de PostgreSQL (la usarás como `DATABASE_URL`)
 
 ### 1.2 Ejecutar el esquema de base de datos
 1. Ve a **SQL Editor** en Supabase
@@ -21,20 +21,29 @@
 3. Ejecuta `backend/database/schema-simple.sql`
 
 ### 1.3 Obtener credenciales
-- **VITE_SUPABASE_URL**: Settings → API → Project URL
-- **VITE_SUPABASE_ANON_KEY**: Settings → API → anon public key
+- **DATABASE_URL**: Settings → Database → Connection string (usa la cadena de conexión de PostgreSQL)
+- **JWT_SECRET**: genera un secreto aleatorio de al menos 32 caracteres, por ejemplo con `openssl rand -hex 32`
 
 ---
 
 ## 📋 Paso 2: Preparar el Repositorio
 
 ### 2.1 Variables de entorno
-Crea un archivo `.env` en la raíz (no subir a Git):
+Crea un archivo `.env` en la raíz (no subir a Git). Usa `.env.example` como guía y reemplaza los valores de ejemplo:
 
 ```env
-VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
-VITE_SUPABASE_ANON_KEY=tu-anon-key-aqui
+POSTGRES_DB=mano_poderosa
+POSTGRES_USER=mano_poderosa
+POSTGRES_PASSWORD=tu-contrasena-larga-y-unica
+DATABASE_URL=postgresql://usuario:contrasena@host:5432/mano_poderosa
+JWT_SECRET=tu-secreto-aleatorio-de-al-menos-32-caracteres
+CORS_ORIGIN=https://tu-app.onrender.com
 ```
+
+- `DATABASE_URL`: cadena de conexión de PostgreSQL.
+- `JWT_SECRET`: obligatorio, mínimo 32 caracteres. El servidor no arranca si falta.
+- `CORS_ORIGIN`: origen permitido del frontend (tu dominio de Render).
+- `POSTGRES_PASSWORD`: la usa `docker-compose.yml` para el PostgreSQL local.
 
 ### 2.2 Asegurar que `.gitignore` incluya:
 ```
@@ -69,27 +78,17 @@ git push origin main
 | **Region** | Oregon (US West) o el más cercano |
 | **Branch** | main |
 | **Build Command** | `npm install && npm run build` |
-| **Start Command** | `npm run start:prod` |
+| **Start Command** | `npm start` |
 
 5. En **Environment Variables**, añade:
-   - `VITE_SUPABASE_URL` = tu URL de Supabase
-   - `VITE_SUPABASE_ANON_KEY` = tu anon key
+   - `DATABASE_URL` = tu cadena de conexión de PostgreSQL
+   - `JWT_SECRET` = tu secreto aleatorio (mínimo 32 caracteres)
+   - `CORS_ORIGIN` = tu dominio de Render (por ejemplo `https://tu-app.onrender.com`)
    - `NODE_ENV` = production
 
 6. Click en **Create Web Service**
 
-### Opción B: Static Site (Solo Frontend)
-
-1. **New +** → **Static Site**
-2. Conecta tu repositorio
-3. Configura:
-
-| Campo | Valor |
-|-------|-------|
-| **Build Command** | `npm install && npm run build` |
-| **Publish Directory** | `dist` |
-
-4. Añade las variables de entorno igual que arriba
+El frontend se sirve desde el mismo Web Service (`backend/server.js` sirve `frontend/dist`), así que no hace falta un Static Site aparte.
 
 ---
 
@@ -143,14 +142,22 @@ Respuesta esperada:
 
 ---
 
-## 🔐 Credenciales de Prueba
+## 🔐 Primer administrador y migración
 
-Una vez desplegado, puedes acceder con:
+El esquema no crea usuarios ni contraseñas fijas. Después de desplegar:
 
-| Rol | Email | Contraseña |
-|-----|-------|------------|
-| Admin | admin@tienda.com | admin123 |
-| Cliente | cliente@tienda.com | cliente123 |
+Desde tu máquina, en `backend/`, con `npm install` hecho y `DATABASE_URL` apuntando a la base de producción:
+
+1. Si la base ya tenía usuarios con contraseñas en texto plano, haz un respaldo y ejecuta la migración una sola vez:
+   ```bash
+   npm run migrate:passwords
+   ```
+2. Crea el primer administrador (pide correo y contraseña por consola y guarda la contraseña con hash bcrypt):
+   ```bash
+   npm run create-admin
+   ```
+
+Los clientes pueden registrarse desde la pantalla de registro de la app.
 
 ---
 
@@ -158,11 +165,12 @@ Una vez desplegado, puedes acceder con:
 
 ### Error: "Cannot find module express"
 ```bash
-npm install express
+cd backend
+npm install
 ```
 
 ### Error de CORS
-Verifica que Supabase tenga tu dominio de Render en la lista permitida.
+Verifica que `CORS_ORIGIN` tenga tu dominio de Render (por ejemplo `https://tu-app.onrender.com`).
 
 ### El servicio se duerme
 - Configura UptimeRobot o similar
@@ -170,7 +178,7 @@ Verifica que Supabase tenga tu dominio de Render en la lista permitida.
 - En plan gratuito de Render, los servicios se duermen después de 15 min de inactividad
 
 ### Variables de entorno no funcionan
-- Asegúrate de que empiecen con `VITE_` para que Vite las incluya en el build
+- Revisa que `DATABASE_URL`, `JWT_SECRET` y `CORS_ORIGIN` estén definidas en el servicio de Render
 - Redespliega después de cambiar variables
 
 ---
@@ -178,13 +186,14 @@ Verifica que Supabase tenga tu dominio de Render en la lista permitida.
 ## 📁 Estructura del Proyecto
 
 ```
-├── dist/                 # Build de producción (generado)
 ├── frontend/             # Aplicación React/Vite
+│   ├── dist/             # Build de producción (generado)
+│   └── vite.config.ts    # Configuración de Vite
 ├── backend/              # API Express
-│   ├── database/         # Scripts SQL
+│   ├── auth.js           # Hash de contraseñas y tokens JWT
+│   ├── database/         # Esquema y scripts (create-admin, migrate-passwords)
 │   └── server.js         # Servidor Express
 ├── docker-compose.yml    # Servicios locales
-├── vite.config.ts        # Configuración de Vite
 └── .env                  # Variables de entorno (no commitear)
 ```
 

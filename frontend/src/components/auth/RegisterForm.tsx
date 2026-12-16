@@ -75,7 +75,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
       );
 
       if (error) {
-        if (error.message.includes('already registered')) {
+        if (error.message.includes('ya está registrado')) {
           setGeneralError('Este email ya está registrado');
         } else {
           setGeneralError('Error al crear la cuenta. Intenta de nuevo.');
